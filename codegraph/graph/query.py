@@ -102,6 +102,9 @@ def context_subgraph(
     max_hops: int = 2,
     top_k: int = 5,
     token_budget: int = 2000,
+    use_graph_expansion: bool = True,
+    use_pagerank: bool = True,
+    use_graph_distance: bool = True,
 ) -> dict:
     """Return a ranked, token-budgeted context subgraph for an agent task.
 
@@ -127,7 +130,7 @@ def context_subgraph(
     scored = []
     for node in nodes:
         match_score = _node_match_score(node, terms)
-        rank_score = float(node.get("rank") or 0)
+        rank_score = float(node.get("rank") or 0) if use_pagerank else 0.0
         recency_score = _node_recency_score(node)
         if terms and match_score <= 0:
             continue
@@ -158,7 +161,7 @@ def context_subgraph(
     path_edges: dict[str, list[dict]] = {node_id: [] for node_id in seed_ids}
     relation_scores: dict[str, float] = {node_id: 1.0 for node_id in seed_ids}
     queue = deque(seed_ids)
-    while queue:
+    while queue and use_graph_expansion:
         current = queue.popleft()
         if distances[current] >= max_hops:
             continue
@@ -186,8 +189,8 @@ def context_subgraph(
     for node_id, depth in distances.items():
         node = node_by_id[node_id]
         match_score = _node_match_score(node, terms)
-        structural_score = 1 / (depth + 1)
-        rank_score = float(node.get("rank") or 0)
+        structural_score = 1 / (depth + 1) if use_graph_distance else 0.0
+        rank_score = float(node.get("rank") or 0) if use_pagerank else 0.0
         recency_score = _node_recency_score(node)
         selection_score = (
             match_score * 1.0
@@ -264,6 +267,11 @@ def context_subgraph(
         "edges": selected_edges,
         "seed_nodes": seed_ids,
         "max_hops": max_hops,
+        "retrieval_config": {
+            "use_graph_expansion": use_graph_expansion,
+            "use_pagerank": use_pagerank,
+            "use_graph_distance": use_graph_distance,
+        },
         "token_budget": token_budget,
         "tokens_used": tokens_used,
         "truncated": skipped > 0,

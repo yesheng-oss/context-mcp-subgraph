@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "name": "context-mcp-subgraph-local-graph",
+    "kind": "repository-labelled-sample",
+    "repository": "local checkout",
+    "annotation_method": "Required nodes and expected paths were checked against graph.json generated from this checkout."
+  },
+  "cases": [
+    {"id":"subgraph-helper-chain","question":"context_subgraph","required_nodes":["codegraph/graph/query.py::function::context_subgraph","codegraph/graph/query.py::function::_extract_terms"],"expected_paths":[["codegraph/graph/query.py::function::context_subgraph","codegraph/graph/query.py::function::_extract_terms"]]},
+    {"id":"scanner-cache-chain","question":"scan","required_nodes":["codegraph/scanner.py::function::scan","codegraph/cache.py::function::get_cached_nodes_fast"],"expected_paths":[["codegraph/scanner.py::function::scan","codegraph/cache.py::function::get_cached_nodes_fast"]]},
+    {"id":"build-scanner-chain","question":"_build","required_nodes":["codegraph/server.py::function::_build","codegraph/scanner.py::function::scan"],"expected_paths":[["codegraph/server.py::function::_build","codegraph/scanner.py::function::scan"]]},
+    {"id":"cache-fastpath","question":"get_cached_nodes_fast","required_nodes":["codegraph/cache.py::function::get_cached_nodes_fast","codegraph/cache.py::function::stat_hit","codegraph/cache.py::function::file_hash"],"expected_paths":[["codegraph/cache.py::function::get_cached_nodes_fast","codegraph/cache.py::function::stat_hit"],["codegraph/cache.py::function::get_cached_nodes_fast","codegraph/cache.py::function::file_hash"]]},
+    {"id":"benchmark-runner","question":"run_variant","required_nodes":["scripts/benchmark_context.py::function::run_variant","scripts/benchmark_context.py::function::evaluate_case"],"expected_paths":[["scripts/benchmark_context.py::function::run_variant","scripts/benchmark_context.py::function::evaluate_case"]]},
+    {"id":"dataset-loader","question":"load_dataset","required_nodes":["scripts/benchmark_context.py::function::load_dataset","codegraph/graph/query.py::function::context_subgraph"],"expected_paths":[["scripts/benchmark_context.py::function::load_dataset","codegraph/graph/query.py::function::context_subgraph"]]}
+  ]
+}
