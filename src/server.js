@@ -5,6 +5,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getConfig } from './config.js';
+import { guardPath } from './guard.js';
+import { ToolError, errorResult } from './errors.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
@@ -52,16 +54,26 @@ export function createServer({ enableFileTools = false, enableGitTools = getConf
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args = {} } = request.params;
-
-    if (FILE_TOOL_NAMES.has(name) && !enableFileTools) {
-      throw new Error(`Tool "${name}" is only available in online (HTTP) mode.`);
-    }
-    if (GIT_TOOL_NAMES.has(name) && !enableGitTools) {
-      throw new Error(`Tool "${name}" requires ACCESS_GIT=true.`);
-    }
+    const { name } = request.params;
+    let args = { ...(request.params.arguments || {}) };
 
     try {
+    if (FILE_TOOL_NAMES.has(name) && !enableFileTools) {
+      throw new ToolError('TOOL_DISABLED', 'File tools are disabled.', 'Use an explicitly enabled HTTP session.');
+    }
+    if (GIT_TOOL_NAMES.has(name) && !enableGitTools) {
+      throw new ToolError('TOOL_DISABLED', 'Git tools are disabled.', 'The operator must enable git access.');
+    }
+
+      if (CODEGRAPH_TOOL_NAMES.has(name) || name === symbolDetailTool.definition.name) {
+        const root = state.projectRootPath || (!enableFileTools ? args.path : null);
+        args.path = guardPath(args.path || root, root);
+        // Reject a cache directory redirected outside the selected project.
+        guardPath(join(args.path, 'codegraph-cache'), args.path);
+      }
+      if (name === planTool.definition.name && args.planDir) {
+        args.planDir = guardPath(args.planDir, state.projectRootPath);
+      }
       let result;
 
       if (name === contextTool.definition.name) {
@@ -86,9 +98,10 @@ export function createServer({ enableFileTools = false, enableGitTools = getConf
         throw new Error(`Unknown tool: ${name}`);
       }
 
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result };
     } catch (err) {
-      return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
+      const result = errorResult(err);
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: true };
     }
   });
 
