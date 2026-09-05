@@ -1,0 +1,12 @@
+services:
+  context-mcp:
+    image: ghcr.io/yesheng-oss/context-mcp-subgraph:1.3.1
+    ports: ["127.0.0.1:3100:3100"]
+    environment:
+      CONTEXT_MCP_CLIENT_SECRET: ${CONTEXT_MCP_CLIENT_SECRET:?Set a strong secret in your shell}
+    volumes:
+      - context-data:/data
+      - ${CONTEXT_MCP_PROJECT:?Set the absolute project directory}:/workspace
+    restart: unless-stopped
+volumes:
+  context-data:

@@ -18,7 +18,8 @@
     "check-mcp": "npm run check",
     "test": "node --test",
     "benchmark": "python scripts/benchmark_context.py --budget 160",
-    "prepublishOnly": "npm run check && npm test"
+    "prepublishOnly": "npm run check && npm test",
+    "smoke:package": "node scripts/smoke-package.mjs"
   },
   "files": [
     "src/",

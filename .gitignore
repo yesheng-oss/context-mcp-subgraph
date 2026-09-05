@@ -43,3 +43,5 @@ AGENTS.md
 
 .test-data/
 .superpowers/
+.npm-cache/
+.uv-cache/

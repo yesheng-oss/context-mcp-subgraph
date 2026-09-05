@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 18, python: '3.11' }
+          - { os: ubuntu-latest, node: 24, python: '3.13' }
+          - { os: windows-latest, node: 22, python: '3.12' }
+          - { os: macos-latest, node: 24, python: '3.13' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CONTEXT_MCP_DIR: ${{ runner.temp }}/context-mcp-ci
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.3'
+          python-version: ${{ matrix.python }}
+      - run: npm ci --omit=optional
+      - run: uv sync --frozen --group dev --extra treesitter
+      - run: npm run check
+      - run: npm test
+      - run: uv run --frozen pytest -q
+      - run: uv build
+      - run: npm run smoke:package
+      - run: uv run --frozen python scripts/benchmark_context.py --budget 160 --json-out benchmark.json --report benchmark.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validation-${{ matrix.os }}-${{ matrix.node }}
+          path: |
+            benchmark.json
+            benchmark.md
+            dist/*
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=optional
+      - run: docker build -f docker/Dockerfile -t context-mcp:test .
+      - run: node scripts/smoke-container.mjs context-mcp:test

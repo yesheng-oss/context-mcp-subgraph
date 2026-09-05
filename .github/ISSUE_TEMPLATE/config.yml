@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security report
+    url: https://github.com/yesheng-oss/context-mcp-subgraph/security/advisories/new
+    about: Report vulnerabilities privately when private reporting is enabled.

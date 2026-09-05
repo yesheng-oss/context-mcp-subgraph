@@ -1,0 +1,12 @@
+.git
+.venv
+node_modules
+**/__pycache__
+.pytest_cache
+.test-data
+.superpowers
+dist
+*.tgz
+**/codegraph-cache
+contextconfig.json
+.env*

@@ -11,3 +11,7 @@ coverage
 firebase-adminsdk.json
 *.tgz
 codegraph-cache/
+**/__pycache__/
+**/*.pyc
+**/*.test.js
+codegraph/test_*.py

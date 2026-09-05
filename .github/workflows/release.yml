@@ -1,0 +1,87 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          test "$VERSION" = "$(node -p "require('./package.json').version")"
+          test "$VERSION" = "$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+  artifacts:
+    needs: verify-version
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: [verify-version, artifacts]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: 'https://registry.npmjs.org' }
+      - uses: astral-sh/setup-uv@v6
+        with: { python-version: '3.12' }
+      - run: npm ci --omit=optional
+      - run: uv sync --frozen --group dev --extra treesitter
+      - run: npm pack --ignore-scripts
+      - run: uv build
+      - run: |
+          SHA256=$(sha256sum *.tgz | awk '{print $1}')
+          printf '%s  %s\n' "$SHA256" "yesheng-oss-context-mcp-server-$VERSION.tgz" > SHA256SUMS
+          mv "$(ls *.tgz)" "yesheng-oss-context-mcp-server-$VERSION.tgz"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        id: image
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}
+            ghcr.io/${{ github.repository }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Publish npm package when configured
+        if: ${{ secrets.NPM_TOKEN != '' }}
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Generate release notes
+        run: |
+          cat > RELEASE_NOTES.md <<EOF
+          ## Context MCP $VERSION
+
+          Commit: $GITHUB_SHA
+
+          - npm artifact: `yesheng-oss-context-mcp-server-$VERSION.tgz`
+          - container: `ghcr.io/${{ github.repository }}:$VERSION`
+          - image digest: `${{ steps.image.outputs.digest }}`
+          - checksum: see `SHA256SUMS`
+
+          Install the attached tarball with `npm install -g ./yesheng-oss-context-mcp-server-$VERSION.tgz`.
+          EOF
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
+          files: |
+            yesheng-oss-context-mcp-server-${{ env.VERSION }}.tgz
+            dist/*
+            SHA256SUMS
