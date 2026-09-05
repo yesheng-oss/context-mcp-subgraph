@@ -41,7 +41,5 @@ CLAUDE.md
 GEMINI.md
 AGENTS.md
 
-docs/
-tests/
-scripts/*
-!scripts/benchmark_context.py
+.test-data/
+.superpowers/
