@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ToolError } from '../errors.js';
 import { saveGraph, saveContext, updateContext, getContext, flushToDisk } from '../db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,7 +54,7 @@ function callPython(tool, args, {
     let settled = false;
     const timer = setTimeout(() => {
       child.kill();
-      finish(new Error(`codegraph request timed out after ${timeoutMs}ms`));
+      finish(new ToolError('GRAPH_TIMEOUT', `Graph request timed out after ${timeoutMs}ms.`, 'Retry on a smaller project or check graph dependencies with ctx doctor.'));
     }, timeoutMs);
 
     const finish = (error, value) => {
@@ -66,24 +67,30 @@ function callPython(tool, args, {
 
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.stderr.on('data', chunk => { stderr += chunk; });
-    child.on('error', error => finish(new Error(`codegraph subprocess failed: ${error.message}`)));
+    child.on('error', () => finish(new ToolError('GRAPH_RUNTIME_MISSING', 'Cannot start the graph runtime.', 'Install uv and run ctx install --initial, then ctx doctor.')));
+    child.stdin.on('error', () => finish(new ToolError('GRAPH_PROCESS_FAILED', 'Cannot send the graph request.', 'Run ctx doctor and retry.')));
     child.on('close', code => {
-      if (code !== 0) {
-        finish(new Error(stderr.trim() || stdout.trim() || `codegraph exited with code ${code}`));
-        return;
-      }
       try {
         const out = stdout.trim();
-        if (!out) throw new Error('codegraph returned no output');
+        if (code !== 0) {
+          let failure;
+          try { failure = JSON.parse(out)?.error; } catch { /* unstructured failures are redacted */ }
+          if (failure?.code === 'GRAPH_CACHE_CORRUPT') {
+            throw new ToolError('GRAPH_CACHE_CORRUPT', 'The graph cache is corrupt.', 'Back up and remove codegraph-cache/graph.json, then run codegraph_build.');
+          }
+          throw new ToolError('GRAPH_PROCESS_FAILED', 'Graph process failed.', 'Run ctx doctor and verify the graph input.');
+        }
+        if (!out) throw new Error('empty output');
         const parsed = JSON.parse(out);
-        if (parsed.error) throw new Error(parsed.error);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid response');
+        if (parsed.error) throw new ToolError('GRAPH_REQUEST_FAILED', 'Graph request failed.', 'Check the requested tool, arguments and graph state.');
         if (key) {
           queryCache.set(key, parsed);
           if (queryCache.size > MAX_QUERY_CACHE) queryCache.delete(queryCache.keys().next().value);
         }
         finish(null, { ...parsed, _meta: { cache_hit: false, time_ms: Math.round(performance.now() - started) } });
       } catch (error) {
-        finish(error);
+        finish(error instanceof ToolError ? error : new ToolError('GRAPH_PROTOCOL_ERROR', 'Graph runtime returned an invalid response.', 'Run ctx doctor and reinstall matching Node/Python package versions.'));
       }
     });
     child.stdin.end(JSON.stringify({ tool, args }));

@@ -174,6 +174,11 @@ def load_graph(project_root: str) -> dict | None:
     if not p.exists():
         return None
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
-        return None
+        graph = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(graph, dict) or not isinstance(graph.get("nodes"), list) or not isinstance(graph.get("edges"), list):
+            raise ValueError("invalid graph structure")
+        if not all(isinstance(item, dict) for item in graph["nodes"] + graph["edges"]):
+            raise ValueError("invalid graph entries")
+        return graph
+    except (ValueError, UnicodeError) as error:
+        raise ValueError("GRAPH_CACHE_CORRUPT: back up and remove codegraph-cache/graph.json, then rebuild") from error

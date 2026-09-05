@@ -16,7 +16,12 @@ def main():
         result = asyncio.run(_dispatch(payload["tool"], payload["args"]))
         print(json.dumps(result))
     except Exception as e:
-        print(json.dumps({"error": str(e)}))
+        corrupt = isinstance(e, ValueError) and str(e).startswith("GRAPH_CACHE_CORRUPT")
+        print(json.dumps({"error": {
+            "code": "GRAPH_CACHE_CORRUPT" if corrupt else "GRAPH_REQUEST_FAILED",
+            "message": "Graph cache is corrupt." if corrupt else "Graph request failed.",
+            "recovery": "Back up and remove codegraph-cache/graph.json, then rebuild." if corrupt else "Check tool arguments and run ctx doctor."
+        }}))
         sys.exit(1)
 
 
