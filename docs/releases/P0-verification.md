@@ -5,13 +5,13 @@ Target: `@yesheng-oss/context-mcp-server` 1.3.1
 
 ## Verified locally
 
-- `npm test`: 23 Node tests passed.
+- `npm test`: 24 Node tests passed.
 - `.venv/Scripts/python.exe -m pytest -q`: 14 Python tests passed.
 - `npm run check`: all shipped JavaScript passed syntax checks.
 - `npm pack --dry-run --json --ignore-scripts --cache .npm-cache`: package manifest was generated and excluded Python bytecode and JavaScript test files.
 - A direct `npm pack` invocation produced the scoped tarball name `yesheng-oss-context-mcp-server-1.3.1.tgz`.
 
-Coverage includes root escape attempts through a symlink, Node/Python bridge timeout and malformed output, corrupt graph cache handling, MCP session root isolation, HTTP invalid-token rejection, startup data-directory precedence, doctor output redaction, and scanner file-symlink exclusion.
+Coverage includes root escape attempts through a symlink, Node/Python bridge timeout and malformed output, corrupt graph cache handling, MCP session root isolation, HTTP invalid-token rejection, startup data-directory precedence, doctor output redaction, doctor operation without initializing memory storage, and scanner file-symlink exclusion.
 
 ## Not locally verified
 
