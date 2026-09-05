@@ -2,7 +2,7 @@
   "mcpServers": {
     "context-mcp": {
       "command": "npx",
-      "args": ["-y", "context-mcp-server@latest"]
+      "args": ["-y", "@yesheng-oss/context-mcp-server@latest"]
     }
   }
 }

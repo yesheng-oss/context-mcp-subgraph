@@ -22,8 +22,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { getConfig, getConfigPath } from './config.js';
-import { createServer } from './server.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -80,14 +78,16 @@ if (_dataDirIdx !== -1 && _args[_dataDirIdx + 1]) process.env.CONTEXT_MCP_DIR = 
 
 // ── Load Config ──────────────────────────────────────────────────────────────
 
+const { getConfig, getConfigPath } = await import('./config.js');
+const { createServer } = await import('./server.js');
 const config = getConfig();
 
 // ── Config ───────────────────────────────────────────────────────────────────
 
 const PORT = Number(_getFlag('--port', null)) || config.port || 3100;
 const HOST = _getFlag('--host', null) || config.host || 'localhost';
-const CLIENT_ID = config.client_id || 'context-mcp';
-const CLIENT_SECRET = config.client_secret || '';
+const CLIENT_ID = process.env.CONTEXT_MCP_CLIENT_ID || config.client_id || 'context-mcp';
+const CLIENT_SECRET = process.env.CONTEXT_MCP_CLIENT_SECRET || config.client_secret || '';
 
 // ── Validate credentials ────────────────────────────────────────────────────
 
@@ -713,7 +713,7 @@ async function handleRequest(req, res) {
 async function start() {
   const server = createHTTPServer(handleRequest);
 
-  server.listen(PORT, async () => {
+  server.listen(PORT, HOST, async () => {
     const LOGO = `
 \x1b[96m ██████╗ ██████╗ ███╗   ██╗████████╗███████╗██╗  ██╗████████╗
 ██╔════╝██╔═══██╗████╗  ██║╚══██╔══╝██╔════╝╚██╗██╔╝╚══██╔══╝
@@ -736,7 +736,7 @@ async function start() {
 \x1b[90m┃\x1b[0m  \x1b[2mAuth:\x1b[0m      🔒 Client Credentials + OAuth 2.0        \x1b[90m┃\x1b[0m
 \x1b[90m┃\x1b[0m                                                  \x1b[90m┃\x1b[0m
 \x1b[90m┃\x1b[0m  \x1b[2mClient ID:\x1b[0m \x1b[92m${CLIENT_ID.padEnd(34)}\x1b[0m\x1b[90m┃\x1b[0m
-\x1b[90m┃\x1b[0m  \x1b[2mSecret:\x1b[0m    \x1b[2m${CLIENT_SECRET.slice(0, 8)}... (see config)\x1b[0m\x1b[90m┃\x1b[0m
+\x1b[90m┃\x1b[0m  \x1b[2mSecret:\x1b[0m    \x1b[2m[redacted]\x1b[0m\x1b[90m┃\x1b[0m
 \x1b[90m┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\x1b[0m
 `);
 

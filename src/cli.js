@@ -19,6 +19,7 @@ import { getConfig, getConfigPath, saveConfig, saveSecretToKeytar } from './conf
 import { randomBytes } from 'node:crypto';
 import { search as unifiedSearch } from './search.js';
 import { summarizeEntries } from './summarizer.js';
+import { formatDoctor, runDoctor } from './doctor.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
@@ -119,6 +120,7 @@ function printUsage() {
   cmd('summary [project]',             'summarize recent entries');
   cmd('projects',                      'show all projects + graphs');
   cmd('discuss [project]',             'show discussions');
+  cmd('doctor [--json] [--path <project>] [--require-graph]', 'check local runtimes, directories, and graph');
   console.log('');
   cmd('install --initial',             'install / update Node.js + Python (codegraph) deps only');
   cmd('install --<platform>',          'write MCP config + skill/rules file only (no uv/npm)');
@@ -482,7 +484,7 @@ function _writeCommands(baseDir) {
   }
 }
 
-const MCP_SERVER_CMD = { command: 'npx', args: ['-y', 'context-mcp-server@latest'] };
+const MCP_SERVER_CMD = { command: 'npx', args: ['-y', '@yesheng-oss/context-mcp-server@latest'] };
 
 function _tomlString(value) {
   return JSON.stringify(value);
@@ -556,7 +558,7 @@ function _codexConfigToml(dir, includeHooks = false) {
   const lines = [
     '[mcp_servers.context-mcp]',
     'command = "npx"',
-    'args    = ["-y", "context-mcp-server@latest"]',
+    'args    = ["-y", "@yesheng-oss/context-mcp-server@latest"]',
     'default_tools_approval_mode = "prompt"',
     '',
     '[mcp_servers.context-mcp.tools.context]',
@@ -645,7 +647,7 @@ const PLATFORMS = {
       // Register MCP server via claude CLI
       const scopeFlag = scope === 'global' ? 'user' : 'project';
       const reg = spawnSync(
-        'claude', ['mcp', 'add', '--scope', scopeFlag, 'context-mcp', '--', 'npx', '-y', 'context-mcp-server@latest'],
+        'claude', ['mcp', 'add', '--scope', scopeFlag, 'context-mcp', '--', 'npx', '-y', '@yesheng-oss/context-mcp-server@latest'],
         { encoding: 'utf8', shell: true },
       );
       if (reg.status === 0) {
@@ -755,7 +757,7 @@ const PLATFORMS = {
       }
       // Register via codex CLI so server is active immediately
       const reg = spawnSync(
-        'codex', ['mcp', 'add', 'context-mcp', '--', 'npx', '-y', 'context-mcp-server@latest'],
+        'codex', ['mcp', 'add', 'context-mcp', '--', 'npx', '-y', '@yesheng-oss/context-mcp-server@latest'],
         { encoding: 'utf8', shell: true },
       );
       if (reg.status === 0) {
@@ -780,7 +782,7 @@ const PLATFORMS = {
       const hookPath = join(hermesDir, 'hooks', 'context-mcp-post-tool-use.js');
 
       _appendYamlBlockIfAbsent(configPath, 'mcp_servers',
-        'mcp_servers:\n  context-mcp:\n    command: "npx"\n    args: ["-y", "context-mcp-server@latest"]\n',
+        'mcp_servers:\n  context-mcp:\n    command: "npx"\n    args: ["-y", "@yesheng-oss/context-mcp-server@latest"]\n',
         '~/.hermes/config.yaml (mcp_servers)');
       _appendYamlBlockIfAbsent(configPath, 'hooks',
         `hooks:\n  post_tool_call:\n    - matcher: "terminal"\n      command: "node \\"${hookPath.replace(/\\/g, '/')}\\""\n      timeout: 30\n`,
@@ -1287,7 +1289,7 @@ function printBye() {
 async function checkForUpdate() {
   try {
     const result = spawnSync(
-      'npm', ['view', 'context-mcp-server', 'version', '--json'],
+      'npm', ['view', '@yesheng-oss/context-mcp-server', 'version', '--json'],
       { encoding: 'utf8', timeout: 3000, shell: true },
     );
     if (result.status !== 0 || !result.stdout) return;
@@ -1295,7 +1297,7 @@ async function checkForUpdate() {
     const latest = typeof parsed === 'string' ? parsed : String(parsed);
     const current = pkg.version;
     if (latest && latest !== current) {
-      console.log(`  ${warn('↑')} ${bold('Update available')}  ${faint(current)} ${accent('→')} ${ok(latest)}  ${faint('run:')} ${accent('npm i -g context-mcp-server@latest')}`);
+      console.log(`  ${warn('↑')} ${bold('Update available')}  ${faint(current)} ${accent('→')} ${ok(latest)}  ${faint('run:')} ${accent('npm i -g @yesheng-oss/context-mcp-server@latest')}`);
       console.log('');
     }
   } catch {}
@@ -1321,17 +1323,34 @@ async function checkForUpdate() {
       await cmdInstall(rest);
       process.exit(0);
       break;
+    case 'doctor': {
+      const pathIndex = rest.indexOf('--path');
+      const known = new Set(['--json', '--path', '--require-graph']);
+      const invalid = rest.find(flag => !known.has(flag) && (flag.startsWith('--') || rest[rest.indexOf(flag) - 1] !== '--path'));
+      if (invalid || (pathIndex !== -1 && (!rest[pathIndex + 1] || rest[pathIndex + 1].startsWith('--'))) || rest.filter(arg => arg === '--path').length > 1) {
+        console.error('usage: ctx doctor [--json] [--path <project>] [--require-graph]');
+        process.exitCode = 1;
+        break;
+      }
+      const result = runDoctor({
+        projectPath: pathIndex === -1 ? process.cwd() : rest[pathIndex + 1],
+        requireGraph: rest.includes('--require-graph'),
+      });
+      console.log(rest.includes('--json') ? JSON.stringify(result, null, 2) : formatDoctor(result));
+      process.exitCode = result.exitCode;
+      break;
+    }
     case 'update': {
       printSection('Update');
       console.log('');
       const upd = spawnSync(
-        'npm', ['install', '-g', 'context-mcp-server@latest'],
+        'npm', ['install', '-g', '@yesheng-oss/context-mcp-server@latest'],
         { encoding: 'utf8', shell: true, stdio: 'inherit' },
       );
       if (upd.status === 0) {
         console.log(`\n  ${ok('✓')} ${bold('context-mcp updated to latest')}`);
       } else {
-        console.log(`\n  ${bad('✗')} update failed — try: ${accent('npm i -g context-mcp-server@latest')}`);
+        console.log(`\n  ${bad('✗')} update failed — try: ${accent('npm i -g @yesheng-oss/context-mcp-server@latest')}`);
       }
       console.log('');
       break;
