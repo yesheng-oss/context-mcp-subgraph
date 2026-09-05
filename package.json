@@ -7,8 +7,8 @@
     "context-mcp": "./src/index.js",
     "context-mcp-server": "./src/index.js",
     "context-mcp-http": "./src/http.js",
-    "ctx": "./src/cli.js",
-    "context": "./src/cli.js"
+    "ctx": "./src/entry.js",
+    "context": "./src/entry.js"
   },
   "scripts": {
     "mcp": "node src/index.js",
