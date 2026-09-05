@@ -1,270 +1,68 @@
-Persistent memory and codebase knowledge graph for AI coding assistants — delivered as a single MCP server.
+# Context MCP
 
-One shared context store across Claude Code, VS Code Copilot, Google Antigravity (2.0 / IDE / CLI), Codex CLI, Hermes Agent, Claude.ai, and ChatGPT. Save context from one AI, pick it up in another.
+Persistent project memory and a source-code knowledge graph for MCP clients. The Node.js server exposes memory, search, planning, graph, and optional project-scoped file and Git tools. The Python component builds and queries the graph.
 
----
+Version: **1.3.1** · [中文](README.zh-CN.md) · [Quickstart](docs/getting-started/quickstart.md) · [Tools](docs/reference/tools.md) · [Architecture](docs/architecture/overview.md) · [Troubleshooting](docs/guides/troubleshooting.md)
 
-## The Problem
+## Availability and installation
 
-Every conversation with an AI assistant starts from zero. The AI re-reads files it already read yesterday, re-discovers architecture it already understood, re-derives decisions that were already made. You repeat context. You paste the same background.
+`@yesheng-oss/context-mcp-server` is **not currently published to npm**. Do not install it from the registry until publication is confirmed.
 
-This gets worse as projects grow — reading 20 files to answer "what calls this function?" burns thousands of tokens every time.
-
----
-
-## What It Solves
-
-- **Persistent memory** — decisions, bugs, notes, and config saved across sessions, loaded automatically at conversation start
-- **Shared store** — `~/.context-mcp/projects/<name>/` per-project on your machine; all AI tools read and write it
-- **ContextGraph** — build a knowledge graph of your codebase once, answer structural questions in ~500 tokens instead of ~50,000
-
-The repository includes a reproducible offline benchmark for measuring context
-compression and retrieval quality; reported values are generated locally from
-the benchmark fixture.
-
-## Context Subgraph Pipeline
-
-```text
-Code files ──Tree-sitter AST──> entities + relations ──> ContextGraph cache
-                                                          │
-AI task ──lexical seeds──> relation-aware BFS ──> rank + recency ──> token budget
-                                                          │
-                                                          └──> compact MCP context
-```
-
-`codegraph_context` keeps callers, dependencies, imports, inheritance and
-implementation paths together while enforcing the requested token budget. It
-returns `tokens_used`, `candidate_count`, `dropped_count`, `drop_reasons`, and
-path metadata so an agent can explain why context was selected or omitted.
-
-Run the reproducible offline benchmark with:
+The v1.3.1 release is planned to attach `yesheng-oss-context-mcp-server-1.3.1.tgz`. Once that asset exists, install the exact artifact:
 
 ```bash
-python scripts/benchmark_context.py --budget 160
+npm install -g https://github.com/yesheng-oss/context-mcp-subgraph/releases/download/v1.3.1/yesheng-oss-context-mcp-server-1.3.1.tgz
+context-mcp --version
 ```
 
-The benchmark reports Top-K recall, path accuracy, latency, budget compliance,
-and context compression using a fixed graph fixture. It does not call an
-external model or online API.
-
----
-
-## Installation
+Requirements: Node.js 18+. Graph features additionally require Python 3.11+ and [uv](https://docs.astral.sh/uv/). For a source checkout:
 
 ```bash
-npm install -g context-mcp-server
+npm ci --omit=optional
+uv sync --group dev --extra treesitter
+ctx doctor --json --path . --require-graph
+npm test
+uv run pytest
 ```
 
-Requires Node.js ≥ 18. Installs `context-mcp`, `context-mcp-http`, and the `ctx` CLI.
+## First MCP calls
 
-**ContextGraph requires [uv](https://docs.astral.sh/uv/)** (Python runner). Memory tools work without it.
-
-```bash
-# macOS / Linux
-curl -Ls https://astral.sh/uv/install.sh | sh
-
-# Windows
-winget install astral-sh.uv
-```
-
----
-
-## Quick Start
-
-Run from your project root:
-
-```bash
-ctx install --initial
-```
-
-This installs Node.js + Python (ContextGraph) dependencies. Run once after installing the npm package.
-
-Then write MCP config + AI instruction files:
-
-```bash
-ctx install --all
-```
-
-To install for a specific platform only:
-
-```bash
-ctx install --claude      # Claude Code
-ctx install --vscode      # VS Code Copilot
-ctx install --antigravity # Google Antigravity (2.0 / IDE / CLI)
-ctx install --codex       # Codex CLI
-ctx install --hermes      # Hermes Agent
-```
-
-For Codex project installs, `ctx install --codex` writes:
-
-- `.codex/config.toml` with `[mcp_servers.context-mcp]` MCP configuration.
-- `AGENTS.md` with Context-MCP usage rules for Codex.
-- `.codex/hooks/` pre/post shell hook scripts for project-local Codex sessions.
-
-For web clients (Claude.ai, ChatGPT), start the HTTP server:
-
-```bash
-ctx online               # start in background, prints OAuth credentials + URL
-ctx online --restart     # force restart
-ctx online --port 3200   # different port
-```
-
-### Claude Code plugin
-
-This repo is also a self-hosted Claude Code plugin marketplace — an alternative to `ctx install --claude` that doesn't require cloning or npm-installing anything yourself:
-
-```bash
-claude plugin marketplace add yesheng-oss/789
-claude plugin install context-mcp@context-mcp-marketplace
-```
-
-or from inside a session: `/plugin marketplace add yesheng-oss/789` then `/plugin install context-mcp@context-mcp-marketplace`. This installs the `context-mcp` skill, the Bash pre/post-tool-use hooks, and registers the MCP server (still launched via `npx context-mcp-server@latest`) — everything `ctx install --claude` writes into `~/.claude/`, bundled as one installable unit. `ctx install --initial` is still required once to install the ContextGraph Python environment.
-
----
-
-## CLI Reference
-
-Both `ctx` and `context` are aliases for the same CLI.
-
-```bash
-ctx                            # interactive mode (UI)
-
-# Context
-ctx list [project]             # list entries by tree: graph / context / summary / plans
-ctx projects                   # all projects with graph status + recent entries
-ctx search "query"             # keyword → semantic fallback search
-ctx add                        # add entry interactively
-ctx summary [project]          # summarize recent entries
-
-# Delete
-ctx delete <id-prefix>         # delete one entry
-ctx delete project <name>      # delete all entries for a project
-
-# Server
-ctx online                     # start HTTP server (idempotent)
-ctx online --restart           # force stop + restart
-ctx settings                   # view and edit config interactively
-
-# Install
-ctx install --initial          # install / update Node.js + Python deps
-ctx install --all              # write config + rules for all platforms
-```
-
----
-
-## Security
-
-File and git tools are sandboxed to your project root. Pass `rootPath` when calling `context.resume`:
+The MCP tool is named `context`; operations are selected with its `action` argument:
 
 ```json
-{ "action": "resume", "project": "my-app", "rootPath": "/home/user/my-app" }
+{"action":"resume","project":"my-app","rootPath":"/absolute/path/to/my-app"}
 ```
 
-Any file or git operation outside that directory is rejected. Applies to all HTTP-connected clients.
-
----
-
-## Features
-
-### Memory
-
-- `context.resume` — loads recent entries, active plans, and graph status; registers `rootPath` for sandboxing
-- `context.save` — store context as `note` (or `compaction` for session summaries); categorize with free-form `tags`
-- `context.get` / `context.update` / `context.delete` — full CRUD, single or batch
-- `search` — keyword-first, semantic fallback
-- `plan` — auto-triggered when AI makes any plan; saves a markdown summary to a `planDir` you specify
-- Auto-deduplication on save; auto-compact at 20 entries → stored in `summary.json`
-
-### ContextGraph
-
-> Also called **CodeGraph**. MCP tools use the `codegraph_*` prefix — both names mean the same thing.
-
-**Step 1 — Build** (once per project, runs locally, no API cost):
-
-```
-codegraph_build(path)
+```json
+{"action":"save","project":"my-app","title":"API decision","content":"Use cursor pagination.","type":"note","tags":["api"]}
 ```
 
-Parses codebase via tree-sitter AST (16 languages, regex fallback). Extracts functions, classes, imports, call edges, and inheritance. Every node carries a full enriched schema: `signature`, `params`, `return_type`, `docstring`, `side_effect`, `exported`, `complexity`, `last_modified`. PageRank scores all nodes by connectivity. Metadata saved to `<project>/codegraph-cache/`.
-
-**Step 2 — Query** (instant, forever):
-
-```
-codegraph_arch(path, limit?)                     → module map: every file, its exports, its imports
-codegraph_query(path, question?, node?)          → structural question OR single-node lookup (or both)
-codegraph_nodes(path, type, token_budget?)       → all nodes of a type, sorted by PageRank
-codegraph_filter(path, node_type?, exported?,    → predicate filter: side_effect, return_type,
-  side_effect?, return_type?, called_by?,          called_by, file_pattern — rank-sorted output
-  calls?, file_pattern?, token_budget?)
-codegraph_report(path)                           → god nodes, clusters, surprising connections
-codegraph_affected(path, node, depth?)           → BFS blast radius — what breaks if you change X?
+```json
+{"action":"get","project":"my-app","limit":10}
 ```
 
-`codegraph_query` accepts `question` (natural language), `node` (exact/partial name), or both. `codegraph_filter` answers property questions ("which functions have side effects?", "all exported async handlers") without reading any files. Pass `token_budget` to any tool to get the highest-rank results within a token limit.
+Use `codegraph_build` to create `codegraph-cache/graph.json`, then query it with `codegraph_query`, `codegraph_context`, or the other [graph tools](docs/reference/tools.md).
 
-**What's in each node (v1.2+):**
+## Security model
 
-| Field | Example |
-|---|---|
-| `signature` | `function fetchUser(id: string): Promise<User>` |
-| `return_type` | `Promise<User>` |
-| `side_effect` | `true` (db write, HTTP call, fs op detected) |
-| `exported` | `true` |
-| `docstring` | first comment or JSDoc string |
-| `rank` | PageRank score — higher = more connected |
-| `inherits` / `implements` | parent class / interface names |
+The stdio server is intended for a local MCP client. The HTTP transport uses OAuth/Bearer authentication, but its persistent store is a **trusted single-user store**, not a multi-tenant service. The trusted client selects the current project root with `context` action `resume` (or `save`) and `rootPath`.
 
-**Step 3 — Visualize** (auto-generated on every build):
+File, Git, graph, and plan file writes are guarded to that selected root. Run separate containers with separate data and project mounts when users or trust domains must be isolated. Read [SECURITY.md](SECURITY.md) before exposing HTTP beyond localhost.
 
-```
-codegraph_html(path, formats?)            → regenerate visualizations on demand
-```
+## Architecture
 
-Every `codegraph_build` automatically writes to `<project>/codegraph-cache/`:
-- `graph.html` — interactive vis.js force graph (dark theme, search, community toggle)
-- `tree.html` — D3 collapsible file hierarchy
-- `callflow.html` — Mermaid architecture diagrams per community
-- `graph.graphml` — Gephi / yEd export
-- `obsidian/` — per-node `.md` vault with `[[wikilinks]]`
-
-### File & Git Tools
-
-Available to HTTP-connected clients (Claude.ai, ChatGPT). Local AI clients use their native IDE tools.
-
-- `read_file`, `write_file`, `patch_file`, `create_dir`, `list_dir`, `delete_file`
-- `git_status`, `git_diff`, `git_log`, `git_add`, `git_commit`, `git_push`, `git_pull`, `git_branch`, `git_stash`, `git_reset`, `git_show`
-
-Enable git tools with `--access-git` flag or `access_git: true` in config.
-
----
-
-## Server Flags
-
-```
-context-mcp [--data-dir <path>]
-
-context-mcp-http [--port <number>] [--host <string>] [--access-git] [--data-dir <path>]
+```mermaid
+flowchart LR
+  C[MCP client] -->|stdio or Streamable HTTP| N[Node.js MCP server]
+  N --> M[JSON project memory]
+  N --> G[Python graph bridge]
+  G --> A[tree-sitter / fallback parsers]
+  A --> K[codegraph-cache]
+  N --> P[Guarded project files and Git]
 ```
 
-Default port: `3100`. Default data dir: `~/.context-mcp`.
+The graph returns bounded, ranked context when a token budget is supplied. Results depend on the project and workload; no general token-savings claim is made.
 
----
+The planned v1.3.1 image is `ghcr.io/yesheng-oss/context-mcp-subgraph:1.3.1`. Treat it as unavailable until the GitHub release workflow publishes and verifies it.
 
-## Config Reference
-
-`~/.context-mcp/contextconfig.json` — auto-created on first run:
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `client_id` | `"context-mcp"` | OAuth client ID |
-| `client_secret` | auto-generated | OAuth signing secret |
-| `port` | `3100` | HTTP server port |
-| `host` | `"localhost"` | HTTP bind host |
-| `access_git` | `false` | Enable git tools for HTTP clients |
-| `public_url` | `null` | Public URL for `ctx online` output |
-| `allowed_redirect_uris` | `["https://claude.ai"]` | OAuth redirect URI whitelist |
-| `allowed_origins` | `[]` | Extra CORS origins |
-
-Edit with `ctx settings`.
-
----
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CHANGELOG.md](CHANGELOG.md). This project derives from `context-mcp-server@1.3.0`; its npm metadata names `vibhasdutta/context-mcp` as repository and `vibhasdutta` as maintainer. See [NOTICE.md](NOTICE.md) for the precise provenance record.
