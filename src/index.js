@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { createServer } from './server.js';
 
 // ── CLI flags ─────────────────────────────────────────────────────────────────
 // --data-dir <path>   Override ~/.context-mcp storage directory
@@ -41,6 +40,7 @@ if (dataDirIdx !== -1 && args[dataDirIdx + 1]) {
 }
 
 const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
+const { createServer } = await import('./server.js');
 const server = createServer();
 const transport = new StdioServerTransport();
 await server.connect(transport);

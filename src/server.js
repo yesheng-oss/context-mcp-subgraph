@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { getConfig } from './config.js';
 import { guardPath } from './guard.js';
 import { ToolError, errorResult } from './errors.js';
+import { flushToDisk } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
@@ -98,6 +99,7 @@ export function createServer({ enableFileTools = false, enableGitTools = getConf
         throw new Error(`Unknown tool: ${name}`);
       }
 
+      flushToDisk();
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result };
     } catch (err) {
       const result = errorResult(err);
