@@ -25,6 +25,10 @@ def walk_files(root: str, extra_ignore: set | None = None) -> Iterator[str]:
             if fname in SKIP_FILENAMES or ext in SKIP_EXTENSIONS:
                 continue
             abs_path = os.path.join(dirpath, fname)
+            # A file symlink can point outside the caller-selected project root.
+            # Do not read it into the graph; callers can copy approved source in.
+            if os.path.islink(abs_path):
+                continue
             try:
                 if os.path.getsize(abs_path) > MAX_FILE_BYTES:
                     continue
